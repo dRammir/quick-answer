@@ -724,7 +724,7 @@
       border: 1px solid rgba(128, 128, 128, 0.5);
       border-radius: 4px;
       background: rgba(128, 128, 128, 0.08);
-      opacity: 0.28;
+      opacity: 0.12;
       cursor: pointer;
       pointer-events: auto;
       outline: none;
@@ -733,9 +733,9 @@
     }
     .dsq-fab:hover,
     .dsq-fab:focus-visible {
-      opacity: 1;
-      background: rgba(109, 135, 255, 0.18);
-      border-color: rgba(109, 135, 255, 0.62);
+      opacity: 0.4;
+      background: rgba(128, 128, 128, 0.06);
+      border-color: rgba(128, 128, 128, 0.4);
     }
     .dsq-fab:focus-visible {
       box-shadow: 0 0 0 2px rgba(109, 135, 255, 0.45);
@@ -748,7 +748,7 @@
       inset: -5px;
       border-radius: 8px;
     }
-    .dsq-fab[data-busy="true"] { animation: dsq-breathe 1.2s ease-in-out infinite; }
+    .dsq-fab[data-busy="true"] { opacity: 0.18; }
 
     @keyframes dsq-breathe {
       0%, 100% { opacity: 0.22; }
@@ -757,43 +757,42 @@
 
     .dsq-numbers {
       position: fixed;
-      right: 32px;
+      right: 26px;
       bottom: 8px;
       min-height: 18px;
-      max-width: min(480px, calc(100vw - 42px));
-      max-height: 60vh;
+      max-width: min(280px, calc(100vw - 42px));
+      max-height: 30vh;
       overflow-y: auto;
       min-width: 18px;
       display: block;
       padding: 0 2px;
       background: transparent;
       color: rgba(255, 255, 255, 0.97);
-      font: 700 12.5px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
+      font: 400 11px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
       letter-spacing: 0.02em;
       white-space: pre-wrap;
       overflow-wrap: anywhere;
       line-height: 1.35;
-      text-shadow: 0 0 2px rgba(0, 0, 0, 0.9), 0 0 4px rgba(0, 0, 0, 0.65), 0 1px 2px rgba(0, 0, 0, 0.8);
+      text-shadow: 0 1px 1px rgba(0, 0, 0, 0.65);
       opacity: 0;
-      transform: translateX(2px);
-      transition: opacity 180ms ease, transform 180ms ease;
+      visibility: hidden;
       pointer-events: none;
     }
-    .dsq-numbers[data-show="true"] {
+    .dsq-wrap:has(.dsq-fab:hover) .dsq-numbers[data-show="true"],
+    .dsq-wrap:has(.dsq-fab:focus-visible) .dsq-numbers[data-show="true"],
+    .dsq-numbers[data-show="true"]:hover {
       pointer-events: auto;
-      opacity: 0.75;
-      transform: translateX(0);
+      visibility: visible;
+      opacity: 0.5;
     }
     .dsq-numbers[data-kind="error"] {
       color: #ff9f9f;
       text-shadow: 0 0 2px rgba(0, 0, 0, 0.9), 0 0 5px rgba(40, 0, 0, 0.8);
     }
-    .dsq-numbers[data-show="true"][data-kind="error"] { opacity: 0.85; }
     .dsq-numbers[data-kind="warn"] {
       color: #ffe1a0;
       text-shadow: 0 0 2px rgba(0, 0, 0, 0.9), 0 0 5px rgba(35, 25, 0, 0.8);
     }
-    .dsq-numbers[data-show="true"][data-kind="warn"] { opacity: 0.8; }
 
     @media (prefers-reduced-motion: reduce) {
       .dsq-fab, .dsq-numbers { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
@@ -833,6 +832,7 @@
 
   function clearTitle() {
     fab.removeAttribute('title');
+    fab.removeAttribute('aria-description');
   }
 
   function showAnswer(answer, { kind = 'answer', holdMs = 15_000, title = '' } = {}) {
@@ -843,8 +843,8 @@
     numbers.textContent = answer || (kind === 'error' ? '!' : '?');
     numbers.dataset.kind = kind;
     numbers.dataset.show = 'true';
-    if (title) fab.title = title;
-    else clearTitle();
+    clearTitle();
+    fab.setAttribute('aria-description', title || answer);
 
     state.hideTimer = setTimeout(() => {
       numbers.dataset.show = 'false';
