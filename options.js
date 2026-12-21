@@ -1,7 +1,11 @@
 import { DEFAULT_SETTINGS, DEFAULT_PROMPT, normalizeSettings } from './lib/core.js';
 
 const SETTINGS_KEY = 'dsq_settings';
-const KNOWN_MODELS = ['deepseek-chat', 'deepseek-reasoner'];
+const providers = {
+  deepseek: { base: DEFAULT_SETTINGS.apiBase, models: ['deepseek-chat', 'deepseek-reasoner'] },
+  polza: { base: 'https://polza.ai/api/v1', models: ['deepseek/deepseek-v4-flash'] },
+  custom: { base: '', models: [] },
+};
 
 const $ = (id) => document.getElementById(id);
 const state = { saved: null, dirty: false, saveTimer: null };
@@ -27,18 +31,16 @@ function applySettings(settings) {
   $('apiKey').value = settings.apiKey;
   $('apiBase').value = settings.apiBase;
   $('systemPrompt').value = settings.systemPrompt;
-  ensureModelOption(settings.model);
+  const provider = Object.keys(providers).find((id) => providers[id].base === settings.apiBase) || 'custom';
+  $('provider').value = provider;
+  updateProviderFields(provider);
   $('model').value = settings.model;
   state.saved = settings;
 }
 
-function ensureModelOption(model) {
-  const select = $('model');
-  if (!model || Array.from(select.options).some((option) => option.value === model)) return;
-  const option = document.createElement('option');
-  option.value = model;
-  option.textContent = `${model} — из сохранённых настроек`;
-  select.appendChild(option);
+function updateProviderFields(id) {
+  $('apiBase').readOnly = id !== 'custom';
+  $('modelHints').replaceChildren(...providers[id].models.map((model) => new Option(model, model)));
 }
 
 function getMode() {
@@ -61,6 +63,9 @@ function parseBase(value) {
 }
 
 function collect() {
+  if (!$('apiBase').value.trim() || !$('model').value.trim()) {
+    return { ok: false, error: 'Укажите базовый адрес API и ID модели.' };
+  }
   const baseInfo = parseBase($('apiBase').value);
   if (!baseInfo.ok) return baseInfo;
   const settings = normalizeSettings({
@@ -179,7 +184,8 @@ async function testConnection() {
       setTestResult('Ключ принят, но API сообщает, что он сейчас недоступен.', 'warn');
       return;
     }
-    setTestResult(result.balance ? `Ключ работает · баланс ${result.balance}` : 'Ключ работает ✓', 'ok');
+    setTestResult(result.catalogChecked ? 'Каталог доступен, модель найдена.' :
+      result.balance ? `Ключ работает · баланс ${result.balance}` : 'Ключ работает ✓', 'ok');
   } catch {
     setTestResult('Расширение не ответило. Перезагрузите его на chrome://extensions.', 'error');
   } finally {
@@ -220,6 +226,14 @@ async function showShortcut() {
 /* ------------------------------------------------------------------ */
 
 function bindEvents() {
+  $('provider').addEventListener('change', () => {
+    const id = $('provider').value;
+    updateProviderFields(id);
+    $('apiBase').value = providers[id].base;
+    $('model').value = providers[id].models[0] || '';
+    $('apiKey').value = '';
+    setTestResult('');
+  });
   $('save').addEventListener('click', save);
   $('test').addEventListener('click', testConnection);
   $('resetPrompt').addEventListener('click', resetPrompt);

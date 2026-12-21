@@ -482,6 +482,18 @@ async function testApiKey({ apiKey, apiBase, model } = {}) {
   if (!key) return { ok: false, error: 'Вставьте API-ключ.' };
 
   try {
+    if (base !== DEFAULT_SETTINGS.apiBase) {
+      const response = await fetchWithTimeout(`${base}/models`, {
+        headers: { Authorization: `Bearer ${key}` },
+      });
+      if (!response.ok) return { ok: false, error: `Каталог моделей вернул HTTP ${response.status}. Проверьте адрес API и ключ.` };
+      const catalog = await response.json();
+      if (!Array.isArray(catalog?.data)) return { ok: false, error: 'Некорректный формат каталога моделей.' };
+      if (!catalog.data.some((item) => item?.id === model)) {
+        return { ok: true, modelWarning: `Модель «${model}» отсутствует в каталоге. Проверьте её ID.` };
+      }
+      return { ok: true, catalogChecked: true };
+    }
     const response = await fetchWithTimeout(`${base}/user/balance`, {
       headers: { Authorization: `Bearer ${key}` },
     });
@@ -524,7 +536,7 @@ async function testApiKey({ apiKey, apiBase, model } = {}) {
     if (modelsResponse.ok) return { ok: true, balance: '' };
     return { ok: false, error: describeApiError(response.status, bodyText) };
   } catch {
-    return { ok: false, error: 'Нет соединения с DeepSeek API. Проверьте Base URL и интернет.' };
+    return { ok: false, error: 'Не удалось проверить подключение. Проверьте Base URL и доступность API.' };
   }
 }
 

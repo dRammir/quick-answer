@@ -327,9 +327,17 @@
           </section>
 
           <section class="card">
-            <h2>DeepSeek API</h2>
+            <h2>Подключение к API</h2>
             <p class="card-sub">Настройки нужны для режимов «Авто» и «Только API».</p>
 
+            <label class="field">
+              <span class="label">Провайдер</span>
+              <select id="provider">
+                <option value="deepseek">DeepSeek</option>
+                <option value="polza">PolzaAI</option>
+                <option value="custom">Другой OpenAI-совместимый API</option>
+              </select>
+            </label>
             <label class="field">
               <span class="label">API-ключ</span>
               <span class="input-row">
@@ -337,7 +345,7 @@
                 <button id="toggleKey" class="btn-icon" type="button">Показать</button>
               </span>
               <span class="hint">
-                Создать ключ: <a href="https://platform.deepseek.com/api_keys" target="_blank" rel="noreferrer noopener">platform.deepseek.com/api_keys</a>.
+                Введите ключ выбранного провайдера.
                 Ключ хранится только в этом браузере.
               </span>
             </label>
@@ -345,10 +353,8 @@
             <div class="row2">
               <label class="field">
                 <span class="label">Модель</span>
-                <select id="model">
-                  <option value="deepseek-chat">deepseek-chat — быстрая</option>
-                  <option value="deepseek-reasoner">deepseek-reasoner — с рассуждением</option>
-                </select>
+                <input id="model" type="text" list="modelHints" spellcheck="false" placeholder="ID модели из каталога провайдера" />
+                <datalist id="modelHints"></datalist>
               </label>
               <label class="field">
                 <span class="label">Base URL</span>
