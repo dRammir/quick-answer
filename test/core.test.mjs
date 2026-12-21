@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   DEFAULT_PROMPT,
+  formatAnswer,
   DEFAULT_SETTINGS,
   normalizeSettings,
   clampQuestion,
@@ -66,7 +67,7 @@ test('clampQuestion: обрезает пробелы и слишком длин�
 });
 
 test('buildUserPrompt / buildWebPrompt содержат вопрос и инструкции', () => {
-  assert.match(buildUserPrompt('Вопрос?'), /Вопрос и варианты ответов:\n\nВопрос\?/);
+  assert.match(buildUserPrompt('Вопрос?'), /Текст задания:\n\nВопрос\?/);
   const web = buildWebPrompt('Вопрос?', 'СИСТЕМА');
   assert.ok(web.startsWith('СИСТЕМА'));
   assert.ok(web.includes('Вопрос?'));
@@ -192,4 +193,15 @@ test('extractAnswerNumbers: без вариантов, ноль и мусор', 
   assert.deepEqual(extractAnswerNumbers('ОТВЕТ: 0', OPTIONS), []);
   assert.deepEqual(extractAnswerNumbers('', OPTIONS), []);
   assert.deepEqual(extractAnswerNumbers('ОТВЕТ: не знаю', OPTIONS), []);
+});
+
+test('formatAnswer сохраняет порядок, метки пар и точное значение результата', () => {
+  assert.equal(formatAnswer('ВЫБОР: B', OPTIONS), '2');
+  assert.equal(formatAnswer('ОТВЕТ: B', OPTIONS), '2');
+  assert.equal(formatAnswer('ВЫБОР: 2\nВЫБОР: 2', OPTIONS), '2, 2');
+  for (const value of ['0', '-0,125 м/с²', '1850', 'x = ±√3', 'Нижний Новгород']) {
+    assert.equal(formatAnswer('ИТОГ: ' + value, ''), value);
+  }
+  const pairs = 'А → 3; Б → 1; В → 2';
+  assert.equal(formatAnswer('ПАРЫ: ' + pairs + '\nИТОГ: 0', ''), pairs + '\n0');
 });

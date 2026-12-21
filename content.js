@@ -2,7 +2,7 @@
  * DeepSeek Quick Answer — контент-скрипт.
  *
  * 1) На обычных сайтах рисует маленький квадрат в правом нижнем углу
- *    и показывает рядом только номера правильных вариантов.
+ *    и показывает рядом краткий ответ.
  * 2) На chat.deepseek.com работает «мостом»: вставляет промпт в чат,
  *    отправляет его и дожидается готового ответа ассистента.
  */
@@ -466,14 +466,10 @@
           if (isEcho(text, prompt)) continue;
           if (!lastUser && baseline?.texts?.has(text)) continue;
 
-          const matches = [
-            ...text.matchAll(
-              /(?:ОТВЕТ|ANSWER)\s*[:：\-–—]\s*(?:вариант\s+)?([A-Za-zА-Яа-я]|\d{1,2}(?:\s*[,;·]\s*\d{1,2})*)/gi,
-            ),
-          ];
-          if (!matches.length) continue;
-          const value = matches[matches.length - 1][1].trim();
-          if (value) return `ОТВЕТ: ${value}`;
+          if (isReasoningBlock(node)) continue;
+          if (/^\s*(?:\*\*)?(?:ВЫБОР|ПАРЫ|ИТОГ|ОТВЕТ|ANSWER)(?:\*\*)?\s*[:：]/im.test(text)) {
+            return text;
+          }
         }
       }
       return '';
@@ -548,7 +544,7 @@
           if (pageAnswer !== patternText) {
             patternText = pageAnswer;
             patternSince = Date.now();
-          } else if (Date.now() - patternSince >= 1_500) {
+          } else if (!isGenerating() && Date.now() - patternSince >= 1_500) {
             debug('answer-pattern', { chars: pageAnswer.length });
             return pageAnswer;
           }
@@ -763,17 +759,20 @@
       position: fixed;
       right: 32px;
       bottom: 8px;
-      height: 18px;
+      min-height: 18px;
+      max-width: min(480px, calc(100vw - 42px));
+      max-height: 60vh;
+      overflow-y: auto;
       min-width: 18px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
+      display: block;
       padding: 0 2px;
       background: transparent;
       color: rgba(255, 255, 255, 0.97);
       font: 700 12.5px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
       letter-spacing: 0.02em;
-      white-space: nowrap;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      line-height: 1.35;
       text-shadow: 0 0 2px rgba(0, 0, 0, 0.9), 0 0 4px rgba(0, 0, 0, 0.65), 0 1px 2px rgba(0, 0, 0, 0.8);
       opacity: 0;
       transform: translateX(2px);
@@ -781,6 +780,7 @@
       pointer-events: none;
     }
     .dsq-numbers[data-show="true"] {
+      pointer-events: auto;
       opacity: 0.75;
       transform: translateX(0);
     }
@@ -823,7 +823,7 @@
   wrap.className = 'dsq-wrap';
   wrap.innerHTML = `
     <span class="dsq-numbers" role="status" aria-live="polite" data-show="false" data-kind="answer"></span>
-    <button type="button" class="dsq-fab" data-busy="false" aria-busy="false" aria-label="DeepSeek: показать номер ответа"></button>
+    <button type="button" class="dsq-fab" data-busy="false" aria-busy="false" aria-label="DeepSeek: показать ответ"></button>
   `;
   shadow.appendChild(wrap);
 
@@ -835,13 +835,12 @@
     fab.removeAttribute('title');
   }
 
-  function showNumbers(values, { kind = 'answer', holdMs = 15_000, title = '' } = {}) {
+  function showAnswer(answer, { kind = 'answer', holdMs = 15_000, title = '' } = {}) {
     if (state.hideTimer) {
       clearTimeout(state.hideTimer);
       state.hideTimer = null;
     }
-    const list = Array.isArray(values) ? values : [];
-    numbers.textContent = list.length ? list.join(', ') : kind === 'error' ? '!' : '?';
+    numbers.textContent = answer || (kind === 'error' ? '!' : '?');
     numbers.dataset.kind = kind;
     numbers.dataset.show = 'true';
     if (title) fab.title = title;
@@ -908,7 +907,7 @@
         text = String(await grabClipboard()).trim();
       } catch (err) {
         console.warn('[DSQ] clipboard:', err?.message || err);
-        showNumbers([], {
+        showAnswer('', {
           kind: 'error',
           holdMs: 12_000,
           title: err?.message || 'Не удалось прочитать буфер обмена.',
@@ -917,10 +916,10 @@
       }
 
       if (!text) {
-        showNumbers([], {
+        showAnswer('', {
           kind: 'warn',
           holdMs: 8_000,
-          title: 'Буфер обмена пуст — скопируйте вопрос с вариантами.',
+          title: 'Буфер обмена пуст — скопируйте текст задания.',
         });
         return;
       }
@@ -928,7 +927,7 @@
       const result = await send({ type: 'dsq-ask', text });
       if (!result?.ok) {
         console.warn('[DSQ] ask:', result?.error || 'no response');
-        showNumbers([], {
+        showAnswer('', {
           kind: 'error',
           holdMs: 15_000,
           title: result?.error || 'DeepSeek не ответил. Попробуйте ещё раз.',
@@ -936,20 +935,20 @@
         return;
       }
 
-      const values = Array.isArray(result.numbers) ? result.numbers : [];
-      if (values.length) {
-        showNumbers(values, { kind: 'answer', holdMs: 15_000 });
+      const answer = result.answer ?? result.numbers?.join(', ');
+      if (answer) {
+        showAnswer(answer, { title: answer });
       } else {
         console.warn('[DSQ] no numbers in answer');
-        showNumbers([], {
+        showAnswer('', {
           kind: 'warn',
           holdMs: 12_000,
-          title: result.raw ? `Ответ без номера: ${String(result.raw).slice(0, 300)}` : 'Не удалось определить номер ответа.',
+          title: result.raw ? `Ответ модели: ${String(result.raw).slice(0, 300)}` : 'Не удалось прочитать ответ.',
         });
       }
     } catch (err) {
       console.warn('[DSQ] ask failed:', err?.message || err);
-      showNumbers([], {
+      showAnswer('', {
         kind: 'error',
         holdMs: 15_000,
         title: err?.message || 'Ошибка DeepSeek.',

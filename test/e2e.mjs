@@ -73,7 +73,9 @@ const MOCK_CHAT_HTML = `<!doctype html>
     const box = document.createElement('div');
     box.className = 'ds-markdown';
     messages.appendChild(box);
-    const full = ${JSON.stringify(ANSWER_LETTERS)};
+    const full = value.endsWith('Сопоставьте: А) вода, Б) соль; 1) NaCl, 2) H₂O.')
+      ? 'ПАРЫ: А → 2; Б → 1'
+      : ${JSON.stringify(ANSWER_LETTERS)};
     let index = 0;
     const timer = setInterval(() => {
       index += 8;
@@ -343,7 +345,10 @@ async function main() {
 
     const optionsPage = await browser.newPage();
     await optionsPage.goto(`chrome-extension://${extensionId}/options.html`, { waitUntil: 'domcontentloaded' });
-    await optionsPage.waitForSelector('#save', { timeout: 10_000 });
+    await optionsPage.waitForFunction(
+      () => document.getElementById('version')?.textContent === chrome.runtime.getManifest().version,
+      { timeout: 10_000 },
+    );
     check('Страница настроек открывается', true);
     check('В настройках есть три режима', (await optionsPage.$$('input[name="mode"]')).length === 3);
 
@@ -357,7 +362,10 @@ async function main() {
       input.dispatchEvent(new Event('change', { bubbles: true }));
     });
     await optionsPage.evaluate(() => document.getElementById('save').click());
-    await sleep(500);
+    await optionsPage.waitForFunction(
+      async () => (await chrome.storage.local.get('dsq_settings')).dsq_settings?.apiKey === 'sk-e2e-test-key',
+      { timeout: 10_000 },
+    );
     const saved = await readSettings(optionsPage);
     check('Сохранение ключа из интерфейса', saved?.apiKey === 'sk-e2e-test-key', JSON.stringify(saved?.apiKey));
 
@@ -460,6 +468,14 @@ async function main() {
     ui = await waitForNumbers(page, '2', 30_000);
     check('Буквенный ответ B превращается в номер 2', ui.numbers.text === '2');
 
+    await writeClipboard(page, 'Температура снизилась с 0 на 12,5 °C. Чему она равна?');
+    await stubFetch(browser, extensionId, {
+      choices: [{ message: { content: 'ИТОГ: −12,5 °C' } }],
+    });
+    await clickFab(page);
+    ui = await waitForNumbers(page, '−12,5 °C', 30_000);
+    check('Свободный ответ сохраняет знак и единицы', ui.numbers.text === '−12,5 °C');
+
     await stubFetch(browser, extensionId, { error: { message: 'Authentication Fails' } }, 401);
     await clickFab(page);
     ui = await waitUi(page, (state) => state.numbers.show && state.numbers.kind === 'error', 25_000, 'ошибка 401');
@@ -523,6 +539,12 @@ async function main() {
     await clickFab(page);
     ui = await waitForNumbers(page, '2', 90_000);
     check('Веб-режим получает номер через вкладку чата', ui.numbers.text === '2');
+
+    await page.bringToFront();
+    await writeClipboard(page, 'Сопоставьте: А) вода, Б) соль; 1) NaCl, 2) H₂O.');
+    await clickFab(page);
+    ui = await waitForNumbers(page, 'А → 2; Б → 1', 90_000);
+    check('Веб-режим сохраняет обе пары', ui.numbers.text === 'А → 2; Б → 1');
 
     const failing = results.filter((item) => !item.ok);
     console.log(`\n${failing.length === 0 ? '✓ E2E пройден' : `✗ Провалено проверок: ${failing.length}`}`);

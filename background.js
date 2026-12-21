@@ -5,7 +5,7 @@ import {
   buildUserPrompt,
   buildWebPrompt,
   extractApiContent,
-  extractAnswerNumbers,
+  formatAnswer,
   describeApiError,
 } from './lib/core.js';
 
@@ -430,7 +430,7 @@ async function handleAsk(rawText, originTabId) {
     return {
       ok: false,
       code: 'EMPTY',
-      error: 'В буфере обмена нет текста. Скопируйте вопрос с вариантами ответов и нажмите кнопку снова.',
+      error: 'В буфере обмена нет текста. Скопируйте условие целиком и нажмите кнопку снова.',
     };
   }
 
@@ -443,11 +443,11 @@ async function handleAsk(rawText, originTabId) {
       try {
         const result =
           backend === 'api' ? await askViaApi(settings, text) : await askViaWeb(settings, text, originTabId);
-        const numbers = extractAnswerNumbers(result.content, text);
+        const answer = formatAnswer(result.content, text);
         return {
           ok: true,
           backend,
-          numbers,
+          answer,
           raw: result.content.slice(0, 500),
         };
       } catch (err) {
